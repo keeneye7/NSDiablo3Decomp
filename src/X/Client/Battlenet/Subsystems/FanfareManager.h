@@ -28,6 +28,9 @@ public:
     void ClearFanfareQueue();
     void DisplayFanfareForPlayer(uint32 nPlayerIndex, OnlineService::AchievementId idAchievement);
     BOOL IsActive() const;
+    // sub_71001635d0: per-player toggle in unk_1d8. Returns TRUE (and clears the bit) when this player
+    // already saw a banner for this id, so the second copy of a shared award shows no second banner.
+    BOOL ToggleSharedAchievementFanfare(uint32 nPlayerIndex, OnlineService::AchievementId idAchievement);
     struct UIAnimationPair {  // size 0x10
         UIAnimationPair();
         UIAnimationPair(const UIID &);

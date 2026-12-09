@@ -1139,7 +1139,7 @@ void AchievementsEvaluator::AccumulateAchievementCriteriaQuantity(
 
 inline void AchievementsEvaluator::EvaluateAccumulatedAchievementCriteriaQuantity(const InternalAchievementDefinition * staticAchievement, uint64 & numCriteriaExceeded, uint64 & totalCriteria, uint64 updateTimeSeconds) {
     if ((staticAchievement->m_nMinRequiredCriteria != 0 && numCriteriaExceeded >= staticAchievement->m_nMinRequiredCriteria) || numCriteriaExceeded >= totalCriteria) {
-        Achievement achievementRecord;
+        Achievement achievementRecord(unk_0);
         achievementRecord.m_achievementId = staticAchievement->m_id;
         achievementRecord.m_completion = updateTimeSeconds ? updateTimeSeconds : GetSeconds();
         UpdateAchievementInternal(staticAchievement, &achievementRecord, false);

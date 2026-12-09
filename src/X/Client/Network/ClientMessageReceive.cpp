@@ -7063,6 +7063,8 @@ BOOL ClientMessageReceiveGameMessage(void * pMessage)
                             Console::GamerProfile::AwardAchievement(ptPlayer->nControllerIndex, ptDef->m_profileAwardId);
                         }
 
+                        if ((ptDef->m_flags & 0x500) == 0 && !ptAchievements->IsSeasonJourneyAchievementObjective(idAchievement) && ptDef->m_seasonMask == 0 && Console::Screens::GetFanfareManager().ToggleSharedAchievementFanfare(ptPlayer->nPlayerIndex, idAchievement))
+                            continue;
                         if (!(ptDef->m_flags & 0x500))
                         {
                             if (PlayerIsLocal(ptPlayer))
