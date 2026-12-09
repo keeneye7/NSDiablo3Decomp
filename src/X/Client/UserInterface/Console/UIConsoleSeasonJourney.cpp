@@ -98,6 +98,11 @@ extern UIID UITEXT_CONSOLE_SEASON_JOURNEY_LIST_TITLE;
 extern UIID UIWND_CONSOLE_SEASON_JOURNEY_DIMMER;
 extern UIID UIWND_CONSOLE_SEASON_JOURNEY_RING_GLOW;
 extern UIID UITEXT_CONSOLE_SEASON_JOURNEY_DESCRIPTION_DETAILS;
+// RewardsCosmeticsLeft, its two portrait frames and its GoldBorderComplete (UIGlobals.cpp)
+extern UIID unk_7101860890;
+extern UIID unk_7101860898;
+extern UIID unk_71018608a0;
+extern UIID unk_71018608b0;
 
 namespace UISeasonJourney {
 namespace Console {
@@ -1425,7 +1430,10 @@ void DisplayRewardsForChapter(
     UI_GetWindowFromID(UIWND_CONSOLE_SEASON_JOURNEY_REWARDS_GIFT_HAEDRIGS).SetActive(FALSE);
     UI_GetWindowFromID(UIWND_CONSOLE_SEASON_JOURNEY_REWARDS_GIFT_PET).SetActive(FALSE);
     UI_GetWindowFromID(UIWND_CONSOLE_SEASON_JOURNEY_REWARDS_GIFT_PENNANT).SetActive(FALSE);
+    UI_GetWindowFromID(unk_7101860890).SetActive(FALSE);  // RewardsCosmeticsLeft
     UI_GetWindowFromID(UIWND_CONSOLE_SEASON_JOURNEY_REWARDS_GIFT_PORTRAIT).SetActive(FALSE);
+    UI_GetWindowFromID(unk_7101860898).SetActive(FALSE);  // RewardsCosmeticsLeft...RewardsPortraitFrame
+    UI_GetWindowFromID(unk_71018608a0).SetActive(FALSE);  // RewardsCosmeticsLeft...RewardsPortraitFrame1
     UI_GetWindowFromID(UIWND_CONSOLE_SEASON_JOURNEY_REWARDS_GIFT_WINGS).SetActive(FALSE);
 
     // Inference: the tail achievement is element 0 of the casual list (original loads [x8] at line 1439).
@@ -1437,6 +1445,7 @@ void DisplayRewardsForChapter(
     BOOL bCurrentComplete = SeasonJourney_IsAchievementCompleted(sgtUISeasonJourneyData.idPlayer, idAchievement);
 
     UI_GetWindowFromID(UIWND_CONSOLE_SEASON_JOURNEY_REWARDS_RIGHT_PANEL_COMPLETE).SetActive(bTailComplete || (!bIsCasualAch && bCurrentComplete));
+    UI_GetWindowFromID(unk_71018608b0).SetActive(bTailComplete || (!bIsCasualAch && bCurrentComplete));  // RewardsCosmeticsLeft.GoldBorderComplete
 
     UIID idLeftProgress = UIIDCreateFromParent(UITEXT_CONSOLE_SEASON_JOURNEY_REWARDS_GIFT_HAEDRIGS_TITLE, ".RewardsHaedigsGiftTitleLeftProgress");
     UIID idLeftComplete = UIIDCreateFromParent(UITEXT_CONSOLE_SEASON_JOURNEY_REWARDS_GIFT_HAEDRIGS_TITLE, ".RewardsHaedigsGiftTitleLeftComplete");
@@ -1498,6 +1507,18 @@ void DisplayRewardsForChapter(
         tAchievements.GetAchievementRewards(idAchievement, arAchRewards);
     }
 
+    // Portrait frames fill in this order: the right panel's frame, then the left panel's two. With four
+    // or more rewards the original rotates the list (std::rotate) so the left panel's frames come first.
+    UIID arPortraitFrames[3] = { UIWND_CONSOLE_SEASON_JOURNEY_REWARDS_GIFT_PORTRAIT, unk_7101860898, unk_71018608a0 };
+    if (arAchRewards.size() >= 4)
+    {
+        UIID idFirst = arPortraitFrames[0];
+        arPortraitFrames[0] = arPortraitFrames[1];
+        arPortraitFrames[1] = arPortraitFrames[2];
+        arPortraitFrames[2] = idFirst;
+    }
+    uint32 nPortraits = 0;
+
     for (uint32 i = 0; i < arAchRewards.size(); i++)
     {
         OnlineService::RewardDefinition tRewardDef;
@@ -1520,11 +1541,15 @@ void DisplayRewardsForChapter(
                 PlayerClass eClass = PlayerClassFromGBID(tHeroDefinition.digest().gbid_class());
                 BOOL bIsFemale = (uPlayerFlags & (1 << PLAYERFLAG_FEMALE)) != 0;
 
-                const UIID & idPortraitFrame = UIIDCreateFromParent(UIWND_CONSOLE_SEASON_JOURNEY_REWARDS_GIFT_PORTRAIT, ".PortraitFrame");
+                if (nPortraits > 2)
+                    break;
+
+                const UIID & idPortraitFrame = UIIDCreateFromParent(arPortraitFrames[nPortraits], ".PortraitFrame");
 
                 UIUtils::Console::DisplayPortrait(eClass, bIsFemale, 0, idPortraitFrame, gbidReward);
 
-                UI_GetWindowFromID(UIWND_CONSOLE_SEASON_JOURNEY_REWARDS_GIFT_PORTRAIT).SetActive(TRUE);
+                UI_GetWindowFromID(arPortraitFrames[nPortraits]).SetActive(TRUE);
+                nPortraits++;
                 break;
             }
             case COSMETIC_ITEM_PENNANT: {
@@ -1647,6 +1672,10 @@ void DisplayRewardsForChapter(
             }
         }
     }
+    // The left cosmetics panel shows only when it holds portraits (two or more frame rewards).
+    if (nPortraits >= 2)
+        UI_GetWindowFromID(unk_7101860890).SetActive(TRUE);
+
     GBID gbidReward = GetItemRewardForAchievement(sgtUISeasonJourneyData.m_arChapters[nSelectedChapter].m_idAchievement);
 
     BOOL bShowArmorSet = bIsCasualAch && gbidReward != GBID_NONE;
