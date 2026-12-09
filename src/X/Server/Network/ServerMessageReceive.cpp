@@ -4966,7 +4966,8 @@ void ServerMessageReceive(int32 nPlayerIndex, void * pMessage)
             }
 
             IntDataMessage * ptMsg = (IntDataMessage *)pMessage;
-            if ((uint32)ptMsg->nData > 16)
+            // 2.7.7 tests against HC_TORMENT_16 (cmp #0x13 at 0x7100967f1c); 16 was 2.6.2's Torment 13.
+            if ((uint32)ptMsg->nData > HC_TORMENT_16)
             {
                 break;
             }

@@ -131,7 +131,9 @@ int32 ItemCrafting_GetGemQuality(const GBID gbidItem);  // Crafting/ItemCrafting
 BOOL PlayerLoadoutSocketablesMatch(GBID gbidItem1, GBID gbidItem2);  // Player.cpp:4832
 // Same-file declarations for genuine later definitions at 4092 and 4177.
 BOOL PlayerCanChangeLoadoutSkillsAndTraits(const Player & tPlayer, int32 nLoadoutIndex); BOOL PlayerLoadoutMatchesCurrentEquipment(const Player & tPlayer, int32 nLoadoutIndex);
-static const GameHandicapLevelLimitation scgarGameHandicapLevelLimitations[17] =
+// 2.7.7 has 20 rows (HC_NORMAL..HC_TORMENT_16, rodata 0x7100ebed54); 2.6.2 stopped at
+// Torment 13, so a 17-row table made Torment 14-16 read past its end.
+static const GameHandicapLevelLimitation scgarGameHandicapLevelLimitations[HC_NUM_HANDICAP_LEVELS] =
 {
     { { 0, 0 }, { 0, 0 } },
     { { 0, 0 }, { 0, 0 } },
@@ -150,6 +152,9 @@ static const GameHandicapLevelLimitation scgarGameHandicapLevelLimitations[17] =
     { { 70, 0 }, { 70, 50 } },
     { { 70, 0 }, { 70, 55 } },
     { { 70, 0 }, { 70, 60 } },
+    { { 70, 0 }, { 70, 65 } },
+    { { 70, 0 }, { 70, 70 } },
+    { { 70, 0 }, { 70, 75 } },
 };
 // Inference: optimized-away array values follow the 15 calls at original Player.cpp:4433.
 static const InventorySlotType scarLoadoutEquipmentSlots[15] = {
