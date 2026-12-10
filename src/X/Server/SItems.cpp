@@ -1394,6 +1394,41 @@ struct JewelUpgradeAffixLess
     }
 };
 
+BOOL LootRestoreSoulShardAffixes(D3::Items::Generator & generator, const ActorCommonData & shard,
+                                const ActorCommonData & owner, const ItemDefinition & definition);
+
+static BOOL sUpgradeSoulShard(ActorCommonData & shard, ActorCommonData & owner, const ItemDefinition & definition, int32 newRank)
+{
+    Player * player = PlayerGetByACD(owner.id);
+    if (!player)
+        return FALSE;
+    D3::Items::Generator generator;
+    ItemGeneratorPopulateFromACDID(shard, generator, TRUE);
+    if (generator.unlockable_random_affix_properties_size() == 0 &&
+        !LootRestoreSoulShardAffixes(generator, shard, owner, definition))
+        return FALSE;
+
+    // Match the native rank/GBID order so the item seed reproduces the same attributes on load.
+    blz::vector<JewelUpgradeAffix> unlocked;
+    for (int32 i = 0; i < generator.unlockable_random_affix_properties_size(); ++i)
+    {
+        const D3::Items::UnlockableRandomAffixProperties & property = generator.unlockable_random_affix_properties(i);
+        if (property.unlock_rank() <= newRank && property.affix() != GBID_NONE)
+            unlocked.push_back(JewelUpgradeAffix(property.affix(), { property.unlock_rank(), TRUE }));
+    }
+    blz::sort(unlocked.begin(), unlocked.end(), JewelUpgradeAffixLess());
+    for (const auto & entry : unlocked)
+    {
+        bool alreadyActive = false;
+        for (int32 i = 0; i < generator.base_affixes_size(); ++i)
+            alreadyActive |= generator.base_affixes(i) == entry.first;
+        if (!alreadyActive)
+            generator.add_base_affixes(entry.first);
+    }
+    generator.set_jewel_rank(newRank);
+    return SItemPlayerReplace(shard, generator, *player, FALSE) != ACDID_INVALID;
+}
+
 // NON_MATCHING: 2344 vs 2316 bytes; same calls and branches as 2.7.7 (affix map copied to a vector, blz::sort by rank then GBID, three sub_71007e02c0 secondary effects, bit-30 SItemPlayerReplace tail). The frame is 0x10 smaller and registers/spill slots differ.
 BOOL SItemUpgradeJewel(ActorCommonData & tACDItem, int32 nUpgradeRanks, ActorCommonData & tACDOwner)
 {
@@ -1427,6 +1462,8 @@ BOOL SItemUpgradeJewel(ActorCommonData & tACDItem, int32 nUpgradeRanks, ActorCom
     }
 
     int32 nJewelRankNew = nJewelRank + nUpgradeRanks;
+    if (sub_71004f71e0(tACDItem))
+        return sUpgradeSoulShard(tACDItem, tACDOwner, *pdefItem, nJewelRankNew);
     Actor * ptActor = ActorGet((ActorID)tACDItem.idOwner);
     RNG tItemRNG;
     RandInit(tItemRNG);
@@ -1513,12 +1550,6 @@ BOOL SItemUpgradeJewel(ActorCommonData & tACDItem, int32 nUpgradeRanks, ActorCom
         }
     }
 
-    if (sub_71004f71e0(tACDItem))
-    {
-        D3::Items::Generator tGenerator;
-        ItemGeneratorPopulateFromACDID(tACDItem, tGenerator, TRUE);
-        return SItemPlayerReplace(tACDItem, tGenerator, *PlayerGetByACD(tACDOwner.id), FALSE) != ACDID_INVALID;
-    }
     return TRUE;
 }
 
@@ -1682,26 +1713,31 @@ extern "C" BOOL sub_71007e07f0(ActorCommonData & tACDTarget, ActorCommonData & t
     if (!sub_71004f7280(tACDTarget))
         return FALSE;
     Player * ptPlayer = PlayerGetByACD(tACDUser.id);
+    if (!ptPlayer)
+        return FALSE;
+    // Reforging replaces the original item. Resolve the class power before committing it.
+    GBID gbidAffix = sub_7100894480(tACDItem, PlayerGetPlayerClass(ptPlayer->idPlayerACD));
+    if (gbidAffix == GBID_NONE)
+        return FALSE;
     ACDID idNewItem = sub_71007e0990(tACDTarget, *ptPlayer, TRUE);
     if (idNewItem == ACDID_INVALID)
         return FALSE;
-    ActorCommonData * ptNewItem = ACDTryToGet(idNewItem);
-    GBID gbidAffix = sub_7100894480(tACDItem, PlayerGetPlayerClass(PlayerGetByACD(tACDUser.id)->idPlayerACD));
-    if (gbidAffix == GBID_NONE)
-        return FALSE;
+    ActorCommonData & tNewItem = ACDGet(idNewItem);
 
     D3::Items::Generator tGenerator;
-    ItemGeneratorPopulateFromACDID(*ptNewItem, tGenerator, TRUE);
+    ItemGeneratorPopulateFromACDID(tNewItem, tGenerator, TRUE);
     uint32 dwFlags = tGenerator.flags() & (1 << IGF_IDENTIFIED_BIT);
     ItemQualityLevel eQuality = tGenerator.item_quality_level();
     RNG tRNG;
-    if (!ptNewItem->ptRNG)
+    RNG * ptPreviousRNG = tNewItem.ptRNG;
+    if (!ptPreviousRNG)
     {
         RandInit(tRNG);
         RandSetSeed_Internal(tRNG, tGenerator.seed());
-        ptNewItem->ptRNG = &tRNG;
+        tNewItem.ptRNG = &tRNG;
     }
-    ItemsAddItemAffixGBID(*ptNewItem, gbidAffix, dwFlags, eQuality, FALSE, NULL);
-    sub_710050ea40(*ptNewItem, TRUE);
+    ItemsAddItemAffixGBID(tNewItem, gbidAffix, dwFlags, eQuality, FALSE, NULL);
+    tNewItem.ptRNG = ptPreviousRNG;
+    sub_710050ea40(tNewItem, TRUE);
     return TRUE;
 }

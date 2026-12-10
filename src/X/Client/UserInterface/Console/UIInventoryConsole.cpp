@@ -346,6 +346,7 @@ private:
     BOOL ShouldShowCosmeticUI();
     BOOL ShouldShowDyeingUI();
     BOOL ShouldShowAddSocketsUI();
+    UIFilterType GetUpgradeTargetFilter();
     BOOL ShowingBagUI();
     void SyncCategories();
     void SyncItems();
@@ -870,18 +871,54 @@ void PlayerInventoryScreen::UpdateDyeingActions(::Console::ControllerActionManag
     }
 }
 
+static UIFilterType UpgradeFilterForItem(const ActorCommonData * item)
+{
+    if (!item || !item->IsItem())
+        return FILTER_NONE;
+    switch (ItemGetUseType(*item))
+    {
+    case (ItemUseType)71: return FILTER_UPGRADABLE_SOUL_SHARDS;
+    case (ItemUseType)72: return FILTER_SANCTIFIABLE_ITEMS;
+    default: return FILTER_NONE;
+    }
+}
+
+UIFilterType PlayerInventoryScreen::GetUpgradeTargetFilter()
+{
+    if (m_eInventoryState == BROWSE_ITEMS_STATE)
+        return UpgradeFilterForItem(ACDTryToGet(GetSelectedItem()));
+    if (m_eInventoryState == BROWSE_ITEMS_TO_ADD_SOCKETS_TO_STATE)
+    {
+        const UIFilterType filter = tItemsProvider.GetFilter();
+        if (filter == FILTER_UPGRADABLE_SOUL_SHARDS || filter == FILTER_SANCTIFIABLE_ITEMS)
+            return filter;
+    }
+    return FILTER_NONE;
+}
+
+static GameError NoUpgradeTargetError(UIFilterType filter)
+{
+    return filter == FILTER_UPGRADABLE_SOUL_SHARDS ? GAMEERROR_UNK_77 : GAMEERROR_UNK_79;
+}
+
 void PlayerInventoryScreen::UpdateAddSocketsActions(::Console::ControllerActionManager & tActionManager)
 {
+    const char * action = "ConsoleInventory:AddSocketsButton";
+    switch (GetUpgradeTargetFilter())
+    {
+    case FILTER_UPGRADABLE_SOUL_SHARDS: action = "ConsoleInventory:AddSoulShardRanksButton"; break;
+    case FILTER_SANCTIFIABLE_ITEMS: action = "ConsoleInventory:SanctifyLegendaryItemButton"; break;
+    }
     switch (m_eInventoryState)
     {
     case BROWSE_ITEMS_STATE:
         UpdateNormalItemActions(tActionManager);
-        tActionManager.SetAction(::Console::CONTROLLER_INPUT_BUTTON_1, ACTION_BEGIN_ADDING_SOCKETS, StringListFetch("ConsoleInventory:AddSocketsButton").str());
+        tActionManager.SetAction(::Console::CONTROLLER_INPUT_BUTTON_1, ACTION_BEGIN_ADDING_SOCKETS, StringListFetch(action).str());
         tActionManager.SetAction(::Console::CONTROLLER_INPUT_BUTTON_2, ACTION_BACK, StringListFetch("ConsoleUI:Back").str());
         break;
     case BROWSE_ITEMS_TO_ADD_SOCKETS_TO_STATE:
         if (tItemsProvider.GetItems().size() != 0)
-            tActionManager.SetAction(::Console::CONTROLLER_INPUT_BUTTON_1, ACTION_END_ADDING_SOCKETS, StringListFetch("ConsoleInventory:AddSocketsButton").str());
+            tActionManager.SetAction(::Console::CONTROLLER_INPUT_BUTTON_1, ACTION_END_ADDING_SOCKETS, StringListFetch(action).str());
         tActionManager.SetAction(::Console::CONTROLLER_INPUT_BUTTON_2, ACTION_BACK, StringListFetch("ConsoleUI:Back").str());
         break;
     case FINISHED_ADDING_SOCKETS_STATE:
@@ -1502,7 +1539,8 @@ BOOL PlayerInventoryScreen::ShouldShowAddSocketsUI()
     if (idSelectedItem != ACDID_INVALID)
     {
         ActorCommonData * ptACDItem = ACDTryToGet(idSelectedItem);
-        if (ptACDItem && !ItemIsJunk(*ptACDItem) && ItemIsAddSocketsItem(*ptACDItem) && !ItemIsUnidentified(*ptACDItem))
+        if (ptACDItem && !ItemIsJunk(*ptACDItem) && !ItemIsUnidentified(*ptACDItem) &&
+            (ItemIsAddSocketsItem(*ptACDItem) || (!unk_1390 && m_eInventoryState == BROWSE_ITEMS_STATE && UpgradeFilterForItem(ptACDItem) != FILTER_NONE)))
             return TRUE;
     }
 
@@ -1514,9 +1552,40 @@ void PlayerInventoryScreen::SetAddSocketsItemToUse(const ACDID idAddSocketsItem)
     m_eInventoryState = BROWSE_ITEMS_TO_ADD_SOCKETS_TO_STATE;
     tAddSocketsView.SetAddSocketsItem(idAddSocketsItem);
     tAddSocketsView.SetAddSocketsRecipient(ACDID_INVALID);
-    tItemsProvider.SetFilter(FILTER_CAN_ADD_SOCKETS_WEAPONS);
-    tItemsProvider.SetItemOptions((1 << InventoryItems::INCLUDE_EQUIPPED_ITEMS) | (1 << InventoryItems::EXCLUDE_UNIDENTIFIED_ITEMS));
+    const UIFilterType upgradeFilter = UpgradeFilterForItem(ACDTryToGet(idAddSocketsItem));
+    tItemsProvider.SetFilter(upgradeFilter == FILTER_NONE ? FILTER_CAN_ADD_SOCKETS_WEAPONS : upgradeFilter);
+    InventoryItems::ItemOptions options = 0;
+    if (upgradeFilter != FILTER_UPGRADABLE_SOUL_SHARDS)
+        options |= 1 << InventoryItems::EXCLUDE_UNIDENTIFIED_ITEMS;
+    if (upgradeFilter == FILTER_NONE)
+        options |= 1 << InventoryItems::INCLUDE_EQUIPPED_ITEMS;
+    tItemsProvider.SetItemOptions(options);
     tItemsProvider.Refresh();
+    if (upgradeFilter != FILTER_NONE && tItemsProvider.GetItems().size() == 0)
+    {
+        GameError noTarget = NoUpgradeTargetError(upgradeFilter);
+        if (upgradeFilter == FILTER_UPGRADABLE_SOUL_SHARDS)
+        {
+            const ACDIDArray & backpack = tItemsProvider.GetItemsWithFilter(FILTER_ALL);
+            for (uint32 i = 0; i < backpack.size(); ++i)
+            {
+                const ActorCommonData * item = ACDTryToGet(backpack[i]);
+                if (!item)
+                    continue;
+                const GameError error = ItemCanUpgradeSoulShard(*item);
+                if (error == GAMEERROR_NONE && ItemIsUnidentified(*item))
+                {
+                    noTarget = GAMEERROR_ITEMUSE_NOT_ON_UNIDENTIFIED_ITEMS;
+                    break;
+                }
+                if (error == GAMEERROR_UNK_78)
+                    noTarget = GAMEERROR_UNK_78;
+            }
+        }
+        BackUpAddSocketsFlow();
+        UIGame::DisplayError(GameErrorData(noTarget), FALSE, GetPlayer());
+        return;
+    }
     GetPrimaryView()->ForceUpdate(RESET_SELECTION);
     if (tItemsProvider.GetItems().size() == 0)
     {
@@ -1531,6 +1600,7 @@ void PlayerInventoryScreen::SetAddSocketsItemToUse(const ACDID idAddSocketsItem)
 
 void PlayerInventoryScreen::BackUpAddSocketsFlow()
 {
+    const BOOL upgrading = GetUpgradeTargetFilter() != FILTER_NONE;
     switch (m_eInventoryState)
     {
     case BROWSE_ITEMS_STATE:
@@ -1542,14 +1612,15 @@ void PlayerInventoryScreen::BackUpAddSocketsFlow()
     case FINISHED_ADDING_SOCKETS_STATE:
         SetBrowsingMode(BROWSE_LIST);
         m_eInventoryState = BROWSE_ITEMS_STATE;
-        tAddSocketsView.Reset();
+        if (!upgrading)
+            tAddSocketsView.Reset();
         tAddSocketsView.SelectItem(ACDID_INVALID);
-        if (m_eInventoryState == FINISHED_ADDING_SOCKETS_STATE)
+        if (upgrading || m_eInventoryState == FINISHED_ADDING_SOCKETS_STATE)
         {
             tAddSocketsView.SetAddSocketsItem(ACDID_INVALID);
             tAddSocketsView.SetAddSocketsRecipient(ACDID_INVALID);
         }
-        tItemsProvider.SetFilter(FILTER_MISCELLANEOUS_ITEMS);
+        tItemsProvider.SetFilter(upgrading ? tSyncedDetailsProvider.GetFilter() : FILTER_MISCELLANEOUS_ITEMS);
         tItemsProvider.SetItemOptions(0);
         tItemsProvider.Refresh();
         break;
@@ -1583,6 +1654,35 @@ void PlayerInventoryScreen::AddSocketsToItem()
         return;
 
     ACDID idItemToUse = tAddSocketsView.GetAddSocketsItem();
+    if (m_eInventoryState != BROWSE_ITEMS_TO_ADD_SOCKETS_TO_STATE)
+        return;
+    const UIFilterType upgradeFilter = GetUpgradeTargetFilter();
+    if (upgradeFilter != FILTER_NONE)
+    {
+        const ACDID idTarget = tAddSocketsView.GetAddSocketsRecipient();
+        ActorCommonData * material = ACDTryToGet(idItemToUse);
+        const ActorCommonData * item = ACDTryToGet(idTarget);
+        if (UpgradeFilterForItem(material) != upgradeFilter || !item || material->GetInventoryContainerOwner() != ptPlayer->idPlayerACD ||
+            material->GetLocationSlot() != SLOT_PLAYER_BACKPACK || item->GetInventoryContainerOwner() != ptPlayer->idPlayerACD ||
+            item->GetLocationSlot() != SLOT_PLAYER_BACKPACK)
+        {
+            BackUpAddSocketsFlow();
+            UIGame::DisplayError(GameErrorData(NoUpgradeTargetError(upgradeFilter)), FALSE, ptPlayer);
+            return;
+        }
+        Target target;
+        target.eType = TT_ACTOR;
+        target.idACDTarget = idTarget;
+        const GameError error = upgradeFilter == FILTER_UPGRADABLE_SOUL_SHARDS && ItemIsUnidentified(*item) ?
+            GAMEERROR_ITEMUSE_NOT_ON_UNIDENTIFIED_ITEMS : ItemCanBeUsed(ptPlayer->idPlayerACD, *material, &target);
+        BackUpAddSocketsFlow();
+        if (error == GAMEERROR_NONE)
+            CACDInventoryRequestUse(*material, idTarget, TRUE, ptPlayer);
+        else
+            UIGame::DisplayError(GameErrorData(error), FALSE, ptPlayer);
+        return;
+    }
+
     ACDID idItem = tAddSocketsView.GetSelectedItem();
     ActorCommonData * ptACDItemToUse = ACDTryToGet(idItemToUse);
     ActorCommonData * ptACDItem = ACDTryToGet(idItem);
@@ -2392,18 +2492,33 @@ void PlayerInventoryScreen::OnButton1(
         break;
 
     case ACTION_END_ADDING_SOCKETS:
-
+    {
+        const char * confirmation = "Inventory:AddSocketsConfirmation";
+        const UIFilterType upgradeFilter = GetUpgradeTargetFilter();
+        if (upgradeFilter != FILTER_NONE)
+        {
+            const ActorCommonData * item = ACDTryToGet(GetSelectedItem());
+            if (!item)
+                break;
+            tAddSocketsView.SetAddSocketsRecipient(item->id);
+            if (upgradeFilter == FILTER_UPGRADABLE_SOUL_SHARDS)
+                confirmation = "Inventory:AddSoulShardRanksConfirmation";
+            else
+                confirmation = ItemGetBoundToACD(*item, FALSE) == ACDID_INVALID ?
+                    "Inventory:SanctifyLegendaryItemConfirmation_AccountBound" : "Inventory:SanctifyLegendaryItemConfirmation";
+        }
         if (tAddSocketsView.GetAddSocketsRecipient() != ACDID_INVALID)
         {
             NotificationCreationParams tParams;
             tParams.uszTitle = StringListFetch(GlobalSNOGet(GLOBALSNO_STRINGLIST_GENERAL), "WarningTitle");
-            tParams.uszMessage = StringListFetch("Inventory:AddSocketsConfirmation");
+            tParams.uszMessage = StringListFetch(confirmation);
             tParams.tCallbacks.pfnOnClickOkButton = OnlineService::internal::function_bind_0_1<void, const UIID &, &sConfirmAddingSockets>();
             tParams.nControllerIndex = GetPlayer()->nControllerIndex;
             ::Console::Screens::GetModalNotificationManager().SetOkCancelNotification(tParams);
         }
         break;
 
+    }
 
     case ACTION_ACCEPT_ADDING_SOCKETS:
         SoundManager::PlaySound(GlobalSNOGet(GLOBALSNO_SOUND_SELECT_GENERIC), cgtPSODefaults);
@@ -2963,8 +3078,11 @@ void PlayerInventoryScreen::UpdateAddSocketsUI()
 
     if (!ShouldShowAddSocketsUI())
         return;
-
-
+    if (GetUpgradeTargetFilter() != FILTER_NONE)
+    {
+        SyncItems();
+        return;
+    }
 
     ACDID idSelectedItem = GetPrimaryView()->GetSelectedItem();
 
@@ -3130,6 +3248,8 @@ UIInventoryView * PlayerInventoryScreen::GetSecondaryViewForMode(
     }
     else if (ShouldShowAddSocketsUI())
     {
+        if (GetUpgradeTargetFilter() != FILTER_NONE)
+            return &tBagDetailsView;
         return &tAddSocketsView;
     }
     else if (GetFilter() == FILTER_BAG)

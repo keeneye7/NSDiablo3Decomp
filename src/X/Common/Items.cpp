@@ -282,6 +282,8 @@ ACDID ACDCreate();  // ActorCommonData.cpp:518
 static inline int32 sGetAffixLevelRequirement(const ActorCommonData & tACDItem, GBID gbidAffix);  // Items.cpp:6522
 uint32 ItemSocketCountFromGenerator(const D3::Items::Generator & tGenerator);  // Items.cpp:7820
 BOOL ItemGenerateCommon(ActorCommonData & tACD, const D3::Items::Generator & tGenerator, ItemAffixFastAttribMap * arAffixSpecificAttributes);  // Items.cpp:6942
+extern "C" BOOL sub_71004f7280(const ActorCommonData & tACDItem);
+static constexpr uint32 kSanctifiedItemGeneratorFlag = 1u << 19;
 BOOL ItemIsEquippedButDisabledDuplicateLegendary(const ActorCommonData & tACDItem);  // Items.cpp:8705
 CurrencyType CurrencyFromGBID(GBID gbid);  // Items.cpp:10444
 PlayerClass PlayerGetPlayerClass(const Player * ptPlayer);  // X/Common/Player.cpp:2318
@@ -2676,6 +2678,23 @@ GameError ItemCanBeUsed(const ACDID idACDPlayer, const ActorCommonData & tACDIte
 
         ActorCommonData & tACDTarget = ACDGet(ptTarget->idACDTarget);
         return IsSocketAddable(tACDTarget, tACDItemToUse);
+    }
+
+    case (ItemUseType)71: // Hellforge Ember
+    {
+        ActorCommonData * ptTargetItem = ptTarget ? ACDTryToGet(ptTarget->idACDTarget) : NULL;
+        return ptTargetItem ? ItemCanUpgradeSoulShard(*ptTargetItem) : GAMEERROR_UNK_77;
+    }
+    case (ItemUseType)72: // Angelic Crucible
+    {
+        ActorCommonData * ptTargetItem = ptTarget ? ACDTryToGet(ptTarget->idACDTarget) : NULL;
+        if (!ptTargetItem || !ptTargetItem->IsItem())
+            return GAMEERROR_UNK_79;
+        if (ItemIsEquipped(*ptTargetItem))
+            return GAMEERROR_UNK_80;
+        if (ItemIsUnidentified(*ptTargetItem))
+            return GAMEERROR_UNK_81;
+        return sub_71004f7280(*ptTargetItem) ? GAMEERROR_NONE : GAMEERROR_UNK_79;
     }
 
     case ITEM_USE_LEARN_ENCHANT:
@@ -7331,6 +7350,10 @@ BOOL ItemGenerateCommon(
     {
         sSetItemAttribute(tACD, ATTRIBUTE_ITEM_WAS_TOUCHED_BY_ARMORY, 1);
     }
+    if (tGenerator.flags() & kSanctifiedItemGeneratorFlag)
+    {
+        sSetItemAttribute(tACD, ATTRIBUTE_ITEM_WAS_SANCTIFIED, 1);
+    }
 
     GBUnlockR(pdefGB);
 
@@ -7503,6 +7526,16 @@ BOOL ItemGenerateCommon(
         if (tGenerator.base_affixes(i) != GBID_NONE)
         {
             ItemsAddItemAffixGBID(tACD, tGenerator.base_affixes(i), dwAddAffixFlag, eIQL, FALSE, arAffixSpecificAttributes);
+        }
+    }
+    if (ItemIsUpgradeableJewel(tACD))
+    {
+        const int32 rank = tACD.AttributesGetInt(ATTRIBUTE_JEWEL_RANK);
+        for (int32 i = 0; i < tGenerator.unlockable_random_affix_properties_size(); ++i)
+        {
+            const D3::Items::UnlockableRandomAffixProperties & property = tGenerator.unlockable_random_affix_properties(i);
+            if (property.affix() != GBID_NONE)
+                tACD.unk_2c0[property.affix()] = { property.unlock_rank(), rank >= property.unlock_rank() };
         }
     }
 
@@ -7802,6 +7835,7 @@ void ItemGeneratorPopulateFromACDID(const ActorCommonData & tACDItem,
     uFlags = tACDItem.AttributesGetInt(ATTRIBUTE_POST_260A_LEGENDARY_GEM_CAP) ? (uFlags | (1 << IGF_POST_2_6_0A_LEGENDARY_GEM_CAP_BIT)) : (uFlags & ~(1 << IGF_POST_2_6_0A_LEGENDARY_GEM_CAP_BIT));
     uFlags = tACDItem.AttributesGetInt(ATTRIBUTE_ITEM_WAS_TOUCHED_BY_ARMORY) ? (uFlags | (1 << IGF_TOUCHED_BY_ARMORY_BIT)) : (uFlags & ~(1 << IGF_TOUCHED_BY_ARMORY_BIT));
     uFlags = tACDItem.AttributesGetInt(ATTRIBUTE_ITEM_WAS_TOUCHED_BY_ARMORY_LAST_GAME) ? (uFlags | (1 << IGF_TOUCHED_BY_ARMORY_LAST_GAME_BIT)) : (uFlags & ~(1 << IGF_TOUCHED_BY_ARMORY_LAST_GAME_BIT));
+    uFlags = tACDItem.AttributesGetInt(ATTRIBUTE_ITEM_WAS_SANCTIFIED) ? (uFlags | kSanctifiedItemGeneratorFlag) : (uFlags & ~kSanctifiedItemGeneratorFlag);
 
     AncientRank eAncientRank = ItemGetAncientRank(tACDItem);
     uFlags = (eAncientRank == 1) ? (uFlags | (1 << IGF_ANCIENT_BIT)) : (uFlags & ~(1 << IGF_ANCIENT_BIT));
@@ -7956,6 +7990,12 @@ void ItemGeneratorPopulateFromACDID(const ActorCommonData & tACDItem,
 
 
         ACDInventoryIterateItems(tACDItem, SLOT_ITEM_SOCKETS, 0, sItemGeneratorSocket, &data);
+    }
+    for (const auto & entry : tACDItem.unk_2c0)
+    {
+        D3::Items::UnlockableRandomAffixProperties * property = tGenerator.add_unlockable_random_affix_properties();
+        property->set_affix(entry.first);
+        property->set_unlock_rank(entry.second.unk_0);
     }
 
 
@@ -14025,6 +14065,13 @@ extern "C" BOOL sub_71004f71e0(const ActorCommonData & tACDItem)
     return (ptItem->dwFlags >> ITEM_UNK_30) & 1;
 }
 
+GameError ItemCanUpgradeSoulShard(const ActorCommonData & tACDItem)
+{
+    if (!tACDItem.IsItem() || !sub_71004f71e0(tACDItem))
+        return GAMEERROR_UNK_77;
+    return tACDItem.AttributesGetInt(ATTRIBUTE_JEWEL_RANK) < 3 ? GAMEERROR_NONE : GAMEERROR_UNK_78;
+}
+
 extern "C" int32 sub_710050e990(GBID gbidItem)
 {
     if (gbidItem == GBID_NONE)
@@ -14314,5 +14361,5 @@ extern "C" void sub_710050ed00(ActorCommonData & tACDItem, BOOL bPrimalized)
 
 extern "C" BOOL sub_7100501ab0(const D3::Items::Generator & tGenerator)
 {
-    return (tGenerator.flags() >> 19) & 1;
+    return (tGenerator.flags() & kSanctifiedItemGeneratorFlag) != 0;
 }

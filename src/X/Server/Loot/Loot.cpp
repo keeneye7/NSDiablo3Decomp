@@ -7603,6 +7603,50 @@ GBID LootPickGem(int32 nGemQuality, GemType eGemType)
     return GBID_NONE;
 }
 
+// Older port saves lost the shard's hidden rolls. Use the original family picker and keep
+// any choices that are already active on the item. Only the candidate generator is changed.
+BOOL LootRestoreSoulShardAffixes(D3::Items::Generator & generator, const ActorCommonData & shard,
+                                const ActorCommonData & owner, const ItemDefinition & definition)
+{
+    LootSpecifier spec;
+    spec.hGBItem = shard.hGB;
+    spec.eIQL = IQL_LEGENDARY;
+    spec.nAffixLevel = generator.has_legendary_item_level() ? generator.legendary_item_level() : definition.nItemLevel;
+    spec.nLegendaryItemLevel = spec.nAffixLevel;
+    ConsoleScopedOverrideRNG scopedRNG(generator.seed(), 666, RNGOutOfScopeCallback());
+    spec.FillInTargetedClass(PlayerGetPlayerClass(owner.id), NULL, TRUE);
+
+    for (int32 i = 0; i < 6; ++i)
+    {
+        const GBID family = definition.gbidLegendaryAffixFamily[i];
+        const int32 unlockRank = definition.unk_1d0[i];
+        if (family == GBID_NONE || unlockRank <= 0)
+            continue;
+        const auto count = spec.unk_a0.size();
+        for (int32 j = 0; j < generator.base_affixes_size(); ++j)
+        {
+            const GBID active = generator.base_affixes(j);
+            ScopedItemAffixLockR affix(active);
+            if (affix && (affix->gbidAffixFamily0 == family || affix->gbidAffixFamily1 == family))
+            {
+                spec.unk_a0[active] = unlockRank;
+                break;
+            }
+        }
+        if (spec.unk_a0.size() == count)
+            sChooseLegendaryAffixFromFamily(spec, family, spec.nLegendaryItemLevel, definition.bUseLegendaryAllowedTypes[i], unlockRank);
+        if (spec.unk_a0.size() == count)
+            return FALSE;
+    }
+    for (const auto & entry : spec.unk_a0)
+    {
+        D3::Items::UnlockableRandomAffixProperties * property = generator.add_unlockable_random_affix_properties();
+        property->set_affix(entry.first);
+        property->set_unlock_rank(entry.second);
+    }
+    return !spec.unk_a0.empty();
+}
+
 // Probably: Loot helper that rolls the legendary affix of an item's extra (7th) legendary affix family
 // (ItemDefinition::unk_1ec / unk_1f0) for a player class, at the item's legendary level override (else its
 // item level); returns the chosen affix GBID (GBID_NONE when none). Caller: SItems.cpp sub_71007e07f0.

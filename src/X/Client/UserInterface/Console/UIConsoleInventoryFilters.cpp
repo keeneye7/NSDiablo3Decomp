@@ -20,6 +20,8 @@ ItemEnchantAffixError ItemCanEnchantAffix(const ActorCommonData &tACDItem); name
 #include "../../../Common/Definitions/RecipeDefinition.h"
 #include "UIConsoleInventoryView.h"
 
+extern "C" BOOL sub_71004f7280(const ActorCommonData & tACDItem);  // 2.7.7 sanctification eligibility
+
 namespace UIInventory { namespace Console {
 
 
@@ -699,6 +701,17 @@ BOOL ShouldIncludeDyeableItem(
 
 
 
+static BOOL ShouldIncludeUpgradeTarget(const ActorCommonData & owner, ACDID idItem, const UIFilterType filter)
+{
+    const ActorCommonData * item = ACDTryToGet(idItem);
+    if (!item || item->GetLocationSlot() != SLOT_PLAYER_BACKPACK ||
+        item->GetInventoryContainerOwner() != owner.id || ItemIsUnidentified(*item))
+        return FALSE;
+    if (filter == FILTER_UPGRADABLE_SOUL_SHARDS)
+        return ItemCanUpgradeSoulShard(*item) == GAMEERROR_NONE;
+    return sub_71004f7280(*item);
+}
+
 BOOL ShouldIncludeCanHaveSocketsAddedItem(
     const ActorCommonData & ,
     ACDID idACDItem,
@@ -1224,6 +1237,8 @@ ItemFilterPredicate FilteredInventoryView::GetPredicateForType(
     case FILTER_CAN_SOCKET_UPGRADEABLE_JEWEL: return m_fnCanSocketUpgradeableJewelFilter;
     case FILTER_DYEABLE: return m_fnDyeableFilter;
     case FILTER_CAN_ADD_SOCKETS_WEAPONS: return m_fnCanAddSocketsFilter;
+    case FILTER_UPGRADABLE_SOUL_SHARDS:
+    case FILTER_SANCTIFIABLE_ITEMS: return ShouldIncludeUpgradeTarget;
     case FILTER_GEMS: return m_fnGemsFilter;
     case FILTER_RUBY: return m_fnGemsFilter;
     case FILTER_TOPAZ: return m_fnGemsFilter;

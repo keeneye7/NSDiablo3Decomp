@@ -100,6 +100,7 @@ GameError ItemCanDrop(const ActorCommonData & tACDItem);  // Items.cpp:9360
 void PlayerRemoveItemFromTradeOffer(Player * ptPlayer, const ActorCommonData & tACDItem);  // Player.cpp:3602
 SNO ItemGetUsePower(const GBID gbidItem);  // Items.cpp:2434
 BOOL ItemMeetsOwnerClassRestrictions(const GBID gbidItem, const PlayerClass ePlayerClass, BOOL bCheckLegendaryClassDropWeight);  // Items.cpp:1883
+extern "C" BOOL sub_7100505c90(const ActorCommonData & tACDItem);  // Item is sanctified
 int32 ItemGetSocketedUniqueEquipped(const ActorCommonData & tACDItem, GBID * gbidUniqueEquippedSocketables, int32 nMaxUniqueEquippedSocketables);  // Items.cpp:4865
 void ScriptEventOnActorRerolledInventory(ACDID idACDActor);  // ScriptEvent.cpp:3101
 void ActorInventorySetSeed(ActorInventory * ptInventory, uint32 dwSeed);  // ActorInventory.cpp:12876
@@ -1684,6 +1685,8 @@ GameError ACDInventoryItemAllowedInSlot(const ActorCommonData & tACDItem, const 
     {
         if (!ACDInventoryIsSlotValidForHireling(tACDContainer, eHireling, tInvLoc.eSlot))
             return GAMEERROR_IARESULT_UNKNOWN;
+        if (sub_7100505c90(tACDItem))
+            return GAMEERROR_IARESULT_HIRELING_CANT_USE_ITEM;
     }
 
 
@@ -1857,6 +1860,23 @@ GameError ACDInventoryItemAllowedInSlot(const ActorCommonData & tACDItem, const 
     }
 
 
+
+    if (sub_7100505c90(tACDItem))
+    {
+        const int32 slotStart = eHireling == HC_NONE ? SLOT_PLAYER_BODYSLOT_START : SLOT_HIRELING_START;
+        const int32 slotEnd = eHireling == HC_NONE ? SLOT_PLAYER_BODYSLOT_END : SLOT_HIRELING_END;
+        for (int32 slot = slotStart; slot < slotEnd; ++slot)
+        {
+            if (slot == tInvLoc.eSlot)
+                continue;
+            InventoryLocation location;
+            ACDInventoryLocationSet(location, tACDContainer.id, slot, 0, 0);
+            const ACDID idEquipped = ACDInventoryGetItemInSlot(location);
+            const ActorCommonData * equipped = ACDTryToGet(idEquipped);
+            if (equipped && idEquipped != tACDItem.id && sub_7100505c90(*equipped))
+                return GAMEERROR_ITEM_UNIQUE_EQUIPPED;
+        }
+    }
 
     if (ItemHasSockets(tACDItem))
     {

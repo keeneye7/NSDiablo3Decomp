@@ -442,6 +442,7 @@ static void sSendVisualInventoryForHirelingClass(const ActorCommonData & tACD, H
 }
 
 //@ 253
+extern "C" BOOL sub_71004f71e0(const ActorCommonData & tACDItem);  // Soul shard definition flag
 static void sSendACDEnterKnown(const PlayerList & listDestPlayers, ActorCommonData & tACD, const Player & tThisPlayer, ACDIDListPooled & listACDsWithComplexEffects)
 
 
@@ -668,6 +669,18 @@ static void sSendACDEnterKnown(const PlayerList & listDestPlayers, ActorCommonDa
     tACD.SendCollision(listDestPlayers);
     tACD.SendAllAttributes(listDestPlayers);
     tACD.SendGroupInfo(listDestPlayers);
+    if (!tACD.unk_2c0.empty() && sub_71004f71e0(tACD))
+    {
+        for (const auto & entry : tACD.unk_2c0)
+        {
+            UnlockableRandomAffixMessage property = {};
+            property.unk_08 = tMessage.ann;
+            property.unk_0c = entry.first;
+            property.unk_10.unk_00 = entry.second.unk_0;
+            property.unk_10.unk_04 = entry.second.unk_4;
+            MessageSendToClient(listDestPlayers, SMSG_UNLOCKABLE_RANDOM_AFFIX, &property, sizeof(property));
+        }
+    }
 
 
     {

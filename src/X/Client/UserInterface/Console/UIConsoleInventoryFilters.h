@@ -47,8 +47,8 @@ enum {
     FILTER_AMETHYST = 24,
     FILTER_DIAMOND = 25,
     FILTER_UPGRADEABLE_JEWEL = 26,
-    FILTER_UNK_27 = 27,  // 2.7.7: icon "LegendaryGems" (table 0x710109efc0)
-    FILTER_UNK_28 = 28,  // 2.7.7: icon "Bag"
+    FILTER_UPGRADABLE_SOUL_SHARDS = 27,  // 2.7.7: icon "LegendaryGems" (table 0x710109efc0)
+    FILTER_SANCTIFIABLE_ITEMS = 28,  // 2.7.7: icon "Bag"
     FILTER_SHARD = 29,
     FILTER_JUNK = 30,
     FILTER_SALVAGEABLE = 31,
