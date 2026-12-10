@@ -115,6 +115,7 @@ namespace UIInventory {
 namespace Console {
 extern "C" int32 sub_71004b8900(const ActorCommonData * ptACD, int32 nLevel);
 extern "C" BOOL sub_7100505c00(const ActorCommonData & tACDItem);
+extern "C" BOOL sub_7100505c90(const ActorCommonData & tACDItem);
 extern "C" BOOL sub_710050e880(const ActorCommonData * ptACD);
 extern "C" BOOL sub_71005274e0(const ActorCommonData & tACDPlayer);
 extern "C" BOOL sub_710050e910(GBID gbidItem);
@@ -340,6 +341,7 @@ void UpdateViewItemUI(const UIID & idItemUI, const ActorCommonData & tACDItem, c
     BOOL bIsIdentified = !ItemIsUnidentified(tACDItem);
     UI_GetWindowFromID(UIIDCreateFromParent(idRoot, ".Ancient")).SetActive(eAncientRank == 1 && bIsIdentified);
     UI_GetWindowFromID(UIIDCreateFromParent(idRoot, ".PrimalAncient")).SetActive(eAncientRank == 2 && bIsIdentified);
+    UI_GetWindowFromID(UIIDCreateFromParent(idRoot, ".Sanctified")).SetActive(bIsIdentified && sub_7100505c90(tACDItem));
 }
 
 

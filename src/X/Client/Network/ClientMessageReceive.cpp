@@ -3875,6 +3875,15 @@ BOOL ClientMessageReceiveGameMessage(void * pMessage)
         }
         break;
 
+    case SMSG_UNLOCKABLE_RANDOM_AFFIX:
+        {
+            const UnlockableRandomAffixMessage * property = (const UnlockableRandomAffixMessage *)pMessage;
+            ActorCommonData * shard = ACDTryToGet(ACDFromANN((ACDNetworkName)property->unk_08));
+            if (shard)
+                shard->unk_2c0[property->unk_0c] = { property->unk_10.unk_00, property->unk_10.unk_04 };
+        }
+        break;
+
     case SMSG_PORTAL_SPECIFIER:
         {
             PortalSpecifierMessage * ptPortalSpecifierMsg = (PortalSpecifierMessage *)pMessage;

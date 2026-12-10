@@ -99,6 +99,7 @@ BOOL ItemIsUnidentified(const ActorCommonData & tACDItem);  // Items.cpp:3679
 BOOL ItemIsGem(const ActorCommonData & tACDItem);  // Items.cpp:9584
 BOOL ItemIsJewel(const ActorCommonData & tACDItem);  // Items.cpp:9603
 BOOL ItemIsUpgradeableJewel(const ActorCommonData & tACDItem);  // Items.cpp:9622
+GameError ItemCanUpgradeSoulShard(const ActorCommonData & tACDItem);
 CRefString ItemGetAttributeDescriptions(const ActorCommonData & tACD, const PlayerClass ePlayerClass, BOOL bDisplayItemRanges, BOOL bWantPrimarySecondaryTags, ItemDescriptionColorOverride pfnColorOverride, void * ptColorOverrideData, BOOL bWantPrimarySecondaryTagsTitles, ACDID idACDPlayer);  // Items.cpp:12457
 CRefString ItemGetPowerBonusAttributeDescriptions(const CRefString & sLinePrefix, const ActorCommonData * ptACDItem, const AttribGroupID idFastAttribMin, const AttribGroupID idFastAttribMax, const PlayerClass ePlayerClass, ToolTipValueColoring eColoringType, ItemDescriptionColorOverride pfnColorOverride, void * ptColorOverrideData);  // Items.cpp:12350
 CRefString ItemGetAttributeTip(LPCTSTR sLinePrefix, AttribGroupID idFastAttribMin, AttribGroupID idFastAttribMax, ToolTipValueColoring eColoringType);  // Items.cpp:13470
